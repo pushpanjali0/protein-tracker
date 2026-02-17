@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ProTrack — Daily Protein Tracker</title>
+
+    <!-- Google Fonts: Syne (display) + DM Sans (body) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+
+    <!-- Custom Styles -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════════════════════
+     NAVBAR
+════════════════════════════════════════════════════════ -->
+<nav class="navbar">
+    <div class="nav-inner">
+        <div class="nav-brand">
+            <div class="brand-icon"><i class="fas fa-dumbbell"></i></div>
+            <span class="brand-name">ProTrack</span>
+        </div>
+        <div class="nav-actions">
+            <button class="btn-ghost" id="exportBtn" title="Export CSV">
+                <i class="fas fa-download"></i>
+                <span class="btn-label">Export</span>
+            </button>
+            <button class="btn-ghost" id="settingsBtn" title="Settings">
+                <i class="fas fa-sliders"></i>
+                <span class="btn-label">Settings</span>
+            </button>
+            <button class="btn-ghost" id="reminderBtn" title="Reminders">
+                <i class="fas fa-bell"></i>
+                <span class="btn-label">Reminders</span>
+            </button>
+            <button class="theme-toggle" id="themeToggle" title="Toggle dark/light mode">
+                <i class="fas fa-moon" id="themeIcon"></i>
+            </button>
+        </div>
+    </div>
+</nav>
+
+<!-- ═══════════════════════════════════════════════════════
+     HERO HEADER
+════════════════════════════════════════════════════════ -->
+<header class="hero-header">
+    <div class="hero-content">
+        <div class="hero-text">
+            <p class="hero-eyebrow">Today is {{ today }}</p>
+            <h1 class="hero-title">
+                {% if stats.today_reached %}
+                    🎯 Target <span class="accent">Crushed!</span>
+                {% elif stats.today_protein > 0 %}
+                    Keep <span class="accent">Going!</span>
+                {% else %}
+                    Hit Your <span class="accent">Target.</span>
+                {% endif %}
+            </h1>
+            <p class="hero-quote">"{{ quote.quote }}" — {{ quote.author }}</p>
+        </div>
+        <div class="hero-ring">
+            <svg class="progress-ring" viewBox="0 0 120 120">
+                <circle class="ring-bg" cx="60" cy="60" r="50" />
+                <circle class="ring-fill" id="todayRing" cx="60" cy="60" r="50"
+                    stroke-dasharray="314"
+                    stroke-dashoffset="{{ [314 - (stats.today_protein / target * 314), 0] | max }}"
+                />
+            </svg>
+            <div class="ring-label">
+                <span class="ring-value">{{ stats.today_protein }}g</span>
+                <span class="ring-sub">of {{ target|int }}g</span>
+            </div>
+        </div>
+    </div>
+    <!-- Ambient blobs -->
+    <div class="blob blob-1"></div>
+    <div class="blob blob-2"></div>
+</header>
+
+<!-- ═══════════════════════════════════════════════════════
+     MAIN CONTENT
+════════════════════════════════════════════════════════ -->
+<main class="main-container">
+
+    <!-- ── ROW 1: Stat Cards ─────────────────────────────── -->
+    <section class="stats-grid">
+        <div class="stat-card" data-animate>
+            <div class="stat-icon-wrap teal"><i class="fas fa-calendar-check"></i></div>
+            <div class="stat-body">
+                <span class="stat-value counter" data-target="{{ stats.total_days }}">0</span>
+                <span class="stat-label">Days Logged</span>
+            </div>
+        </div>
+        <div class="stat-card" data-animate>
+            <div class="stat-icon-wrap green"><i class="fas fa-trophy"></i></div>
+            <div class="stat-body">
+                <span class="stat-value counter" data-target="{{ stats.reached_days }}">0</span>
+                <span class="stat-label">Target Reached</span>
+            </div>
+        </div>
+        <div class="stat-card" data-animate>
+            <div class="stat-icon-wrap red"><i class="fas fa-times-circle"></i></div>
+            <div class="stat-body">
+                <span class="stat-value counter" data-target="{{ stats.missed_days }}">0</span>
+                <span class="stat-label">Target Missed</span>
+            </div>
+        </div>
+        <div class="stat-card" data-animate>
+            <div class="stat-icon-wrap orange"><i class="fas fa-fire"></i></div>
+            <div class="stat-body">
+                <span class="stat-value counter" data-target="{{ stats.current_streak }}">0</span>
+                <span class="stat-label">Current Streak 🔥</span>
+            </div>
+        </div>
+        <div class="stat-card" data-animate>
+            <div class="stat-icon-wrap purple"><i class="fas fa-crown"></i></div>
+            <div class="stat-body">
+                <span class="stat-value counter" data-target="{{ stats.longest_streak }}">0</span>
+                <span class="stat-label">Longest Streak 👑</span>
+            </div>
+        </div>
+        <div class="stat-card" data-animate>
+            <div class="stat-icon-wrap blue"><i class="fas fa-chart-line"></i></div>
+            <div class="stat-body">
+                <span class="stat-value">{{ stats.weekly_avg }}<small>g</small></span>
+                <span class="stat-label">7-Day Average</span>
+            </div>
+        </div>
+        <div class="stat-card" data-animate>
+            <div class="stat-icon-wrap indigo"><i class="fas fa-calendar-alt"></i></div>
+            <div class="stat-body">
+                <span class="stat-value">{{ stats.monthly_avg }}<small>g</small></span>
+                <span class="stat-label">30-Day Average</span>
+            </div>
+        </div>
+    </section>
+
+    <!-- ── ROW 2: Log Form + Pie Chart ──────────────────── -->
+    <div class="two-col">
+
+        <!-- Add Entry Form -->
+        <div class="glass-card form-card">
+            <div class="card-header">
+                <i class="fas fa-plus-circle"></i>
+                <h2>Log Protein Intake</h2>
+            </div>
+            <div class="form-group">
+                <label for="entryDate">Date</label>
+                <input type="date" id="entryDate" class="form-input" value="{{ today }}" max="{{ today }}">
+            </div>
+            <div class="form-group">
+                <label for="proteinAmount">Protein Amount (grams)</label>
+                <div class="input-row">
+                    <input type="number" id="proteinAmount" class="form-input"
+                           placeholder="e.g. 125" min="0" max="1000" step="0.1">
+                    <span class="input-unit">g</span>
+                </div>
+            </div>
+            <div class="form-group">
+                <label for="entryNotes">Notes (optional)</label>
+                <input type="text" id="entryNotes" class="form-input"
+                       placeholder="Chicken breast, protein shake...">
+            </div>
+            <button class="btn-primary" id="addEntryBtn">
+                <i class="fas fa-bolt"></i> Log Intake
+            </button>
+            <div id="formAlert" class="form-alert hidden"></div>
+        </div>
+
+        <!-- Pie Chart -->
+        <div class="glass-card chart-card">
+            <div class="card-header">
+                <i class="fas fa-chart-pie"></i>
+                <h2>Reached vs Missed</h2>
+            </div>
+            <div class="chart-wrap pie-wrap">
+                <canvas id="pieChart"></canvas>
+            </div>
+            <div class="pie-legend">
+                <div class="legend-item">
+                    <span class="legend-dot green"></span>
+                    Target Reached: <strong>{{ stats.reached_days }}</strong>
+                </div>
+                <div class="legend-item">
+                    <span class="legend-dot red"></span>
+                    Target Missed: <strong>{{ stats.missed_days }}</strong>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ── ROW 3: Daily Line Chart ───────────────────────── -->
+    <div class="glass-card">
+        <div class="card-header">
+            <i class="fas fa-chart-area"></i>
+            <h2>Daily Protein — Last 30 Days</h2>
+            <div class="chart-legend-inline">
+                <span class="dot-green"></span>On target &nbsp;
+                <span class="dot-red"></span>Below target
+            </div>
+        </div>
+        <div class="chart-wrap">
+            <canvas id="dailyChart"></canvas>
+        </div>
+    </div>
+
+    <!-- ── ROW 4: Weekly Bar Chart ───────────────────────── -->
+    <div class="glass-card">
+        <div class="card-header">
+            <i class="fas fa-chart-bar"></i>
+            <h2>Weekly Average — Last 12 Weeks</h2>
+        </div>
+        <div class="chart-wrap">
+            <canvas id="weeklyChart"></canvas>
+        </div>
+    </div>
+
+    <!-- ── ROW 5: Entry Table ─────────────────────────────── -->
+    <div class="glass-card">
+        <div class="card-header">
+            <i class="fas fa-table"></i>
+            <h2>All Entries</h2>
+        </div>
+
+        <!-- Toolbar: search + filter -->
+        <div class="table-toolbar">
+            <div class="search-wrap">
+                <i class="fas fa-search"></i>
+                <input type="date" id="searchDate" class="search-input" placeholder="Search by date">
+                <button class="btn-clear-search" id="clearSearch" title="Clear search">
+                    <i class="fas fa-xmark"></i>
+                </button>
+            </div>
+            <div class="filter-tabs">
+                <button class="filter-tab active" data-filter="all">All</button>
+                <button class="filter-tab" data-filter="reached">Reached</button>
+                <button class="filter-tab" data-filter="missed">Missed</button>
+            </div>
+        </div>
+
+        <div class="table-wrap" id="entriesTableWrap">
+            <table class="data-table" id="entriesTable">
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Protein</th>
+                        <th>Progress</th>
+                        <th>Status</th>
+                        <th>Notes</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody id="entriesBody">
+                    {% if entries %}
+                        {% for entry in entries %}
+                        <tr class="entry-row {% if entry.is_today %}row-today{% endif %}"
+                            data-id="{{ entry.id }}"
+                            data-reached="{{ 'true' if entry.reached else 'false' }}"
+                            data-date="{{ entry.date }}">
+                            <td class="date-cell">
+                                {% if entry.is_today %}
+                                    <span class="today-badge">Today</span>
+                                {% endif %}
+                                {{ entry.date }}
+                            </td>
+                            <td class="protein-cell">
+                                <strong>{{ entry.protein_amount }}g</strong>
+                            </td>
+                            <td class="progress-cell">
+                                <div class="mini-bar">
+                                    <div class="mini-fill {% if entry.reached %}fill-green{% else %}fill-red{% endif %}"
+                                         style="width: {{ [entry.percentage, 100] | min }}%"></div>
+                                </div>
+                                <span class="pct-label">{{ entry.percentage }}%</span>
+                            </td>
+                            <td>
+                                {% if entry.reached %}
+                                    <span class="badge badge-reached"><i class="fas fa-check"></i> Reached</span>
+                                {% else %}
+                                    <span class="badge badge-missed"><i class="fas fa-xmark"></i> Missed</span>
+                                {% endif %}
+                            </td>
+                            <td class="notes-cell">{{ entry.notes or '—' }}</td>
+                            <td>
+                                <button class="btn-delete" onclick="confirmDelete({{ entry.id }}, '{{ entry.date }}')"
+                                        title="Delete entry">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    {% else %}
+                        <tr id="emptyRow">
+                            <td colspan="6" class="empty-state">
+                                <i class="fas fa-clipboard-list"></i>
+                                <p>No entries yet. Log your first intake above!</p>
+                            </td>
+                        </tr>
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- ── ROW 6: Weekly Summary ──────────────────────────── -->
+    <div class="glass-card">
+        <div class="card-header">
+            <i class="fas fa-calendar-week"></i>
+            <h2>This Week's Summary</h2>
+        </div>
+        <div class="week-grid">
+            {% for day in weekly_list %}
+            <div class="week-day-card {% if day.reached %}wday-reached{% else %}wday-missed{% endif %} {% if day.date == today %}wday-today{% endif %}">
+                <span class="wday-name">{{ day.date | to_day_name }}</span>
+                <span class="wday-protein">{{ day.protein }}g</span>
+                <span class="wday-icon">
+                    {% if day.protein == 0 %}—
+                    {% elif day.reached %}<i class="fas fa-check-circle"></i>
+                    {% else %}<i class="fas fa-times-circle"></i>{% endif %}
+                </span>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+</main>
+
+<!-- ═══════════════════════════════════════════════════════
+     MODALS
+════════════════════════════════════════════════════════ -->
+
+<!-- Delete Confirmation Modal -->
+<div class="modal-overlay hidden" id="deleteModal">
+    <div class="modal-box">
+        <div class="modal-icon danger"><i class="fas fa-trash"></i></div>
+        <h3 class="modal-title">Delete Entry?</h3>
+        <p class="modal-desc" id="deleteDesc">This action cannot be undone.</p>
+        <div class="modal-actions">
+            <button class="btn-ghost" id="cancelDelete">Cancel</button>
+            <button class="btn-danger" id="confirmDeleteBtn">Delete</button>
+        </div>
+    </div>
+</div>
+
+<!-- Settings Modal -->
+<div class="modal-overlay hidden" id="settingsModal">
+    <div class="modal-box">
+        <div class="modal-icon"><i class="fas fa-sliders"></i></div>
+        <h3 class="modal-title">Settings</h3>
+        <div class="form-group">
+            <label>Daily Protein Target (g)</label>
+            <input type="number" id="targetInput" class="form-input"
+                   value="{{ settings.protein_target|int }}" min="1" max="1000">
+        </div>
+        <div class="modal-actions">
+            <button class="btn-ghost" id="closeSettings">Cancel</button>
+            <button class="btn-primary" id="saveSettings">
+                <i class="fas fa-save"></i> Save
+            </button>
+        </div>
+        <div id="settingsAlert" class="form-alert hidden"></div>
+    </div>
+</div>
+
+<!-- Reminder Placeholder Modal -->
+<div class="modal-overlay hidden" id="reminderModal">
+    <div class="modal-box">
+        <div class="modal-icon purple"><i class="fas fa-bell"></i></div>
+        <h3 class="modal-title">Daily Reminders</h3>
+        <div class="reminder-ui">
+            <div class="toggle-row">
+                <span>Enable Reminders</span>
+                <label class="toggle">
+                    <input type="checkbox" id="remindersEnabled"
+                           {% if settings.reminders_enabled %}checked{% endif %}>
+                    <span class="toggle-slider"></span>
+                </label>
+            </div>
+            <div class="form-group">
+                <label>Reminder Time</label>
+                <input type="time" id="reminderTime" class="form-input"
+                       value="{{ settings.reminder_time }}">
+            </div>
+            <div class="reminder-note">
+                <i class="fas fa-info-circle"></i>
+                Push notifications require a service worker. Your preferences are saved and
+                ready for integration with a notification service.
+            </div>
+        </div>
+        <div class="modal-actions">
+            <button class="btn-ghost" id="closeReminder">Cancel</button>
+            <button class="btn-primary" id="saveReminder">
+                <i class="fas fa-save"></i> Save
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Toast Notification -->
+<div class="toast hidden" id="toast">
+    <i class="fas fa-check-circle" id="toastIcon"></i>
+    <span id="toastMsg">Done!</span>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════
+     SCRIPTS
+════════════════════════════════════════════════════════ -->
+
+<!-- Pass server-side data to JS -->
+<script>
+    const SERVER_DATA = {
+        target: {{ target }},
+        reachedDays: {{ stats.reached_days }},
+        missedDays: {{ stats.missed_days }},
+    };
+</script>
+<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+
+</body>
+</html>
